@@ -1,0 +1,6 @@
+{
+  "name": "Toliso",
+  "description": "Controle pessoal e familiar de gastos com assistente em linguagem natural, planilha mensal e dashboard consolidatedo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User workspace preferences and monthly budget settings, isolated per authenticated user without storing PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name shown in the sidebar and chat."
+        },
+        "planLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Label shown under user name in sidebar."
+        },
+        "monthlyBudget": {
+          "type": "number",
+          "description": "Target monthly budget in BRL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "planLabel", "monthlyBudget", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A single expense entry in the user's monthly spreadsheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID owning this expense."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$",
+          "description": "Display date in DD/MM/YYYY format."
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "Month key in YYYY-MM format."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Merchant or expense description."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Alimentação", "Casa", "Transporte", "Saúde", "Lazer", "Outros"],
+          "description": "Expense category."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["Via assistente", "Manual", "Recorrente"],
+          "description": "Origin of the entry."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Expense amount in BRL (> 0 and <= 1000000)."
+        },
+        "weekOfMonth": {
+          "type": "integer",
+          "description": "Week bucket (1 to 5) within the month."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when expense was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when expense was last updated."
+        }
+      },
+      "required": ["ownerId", "date", "monthKey", "description", "category", "source", "amount", "weekOfMonth", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A message in the assistant expense-logging chat.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID owning this message."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Message author role."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Plain text message content."
+        },
+        "timeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Short display time label such as 14:08."
+        },
+        "extractedItems": {
+          "type": "array",
+          "description": "Optional bounded list (max 10) of extracted expense summaries."
+        },
+        "extractedTotal": {
+          "type": "number",
+          "description": "Total BRL extracted in this assistant turn."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when message was created."
+        }
+      },
+      "required": ["ownerId", "role", "content", "timeLabel", "extractedItems", "extractedTotal", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private workspace profile and monthly budget settings for each user."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Per-user expense spreadsheet entries."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Per-user assistant chat history."
+    }
+  }
+}

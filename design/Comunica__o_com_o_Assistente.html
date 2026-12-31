@@ -1,0 +1,435 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assistente de Gastos — Plana</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="35237b65a8936891===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'baby-blue': '#7CC4FA',
+        'baby-blue-soft': '#CAE6FF',
+        'baby-blue-tint': '#E6F2FF',
+        'terracotta': '#E07A5F',
+        'sage-teal': '#2A9D8F',
+        'light-primary': '#006493',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#7CC4FA',
+        'light-on-primary-container': '#005178',
+        'light-secondary': '#9A442D',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FC9174',
+        'light-on-secondary-container': '#742814',
+        'light-tertiary': '#006A60',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#65CEBF',
+        'light-on-tertiary-container': '#00564D',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7F9FE',
+        'light-on-background': '#191C1F',
+        'light-surface': '#F7F9FE',
+        'light-surface-dim': '#D8DADE',
+        'light-surface-bright': '#F7F9FE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F4F8',
+        'light-surface-container': '#ECEEF2',
+        'light-surface-container-high': '#E6E8ED',
+        'light-surface-container-highest': '#E0E2E7',
+        'light-on-surface': '#191C1F',
+        'light-surface-variant': '#DCE3EC',
+        'light-on-surface-variant': '#40484F',
+        'light-outline': '#707880',
+        'light-outline-variant': '#C0C7D0',
+        'light-inverse-surface': '#2D3134',
+        'light-inverse-on-surface': '#EFF1F5',
+        'light-inverse-primary': '#8DCDFF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#B6DDFF',
+        'dark-on-primary': '#00344F',
+        'dark-primary-container': '#7CC4FA',
+        'dark-on-primary-container': '#005178',
+        'dark-secondary': '#FFB4A1',
+        'dark-on-secondary': '#5D1805',
+        'dark-secondary-container': '#7F301B',
+        'dark-on-secondary-container': '#FFA087',
+        'dark-tertiary': '#82EBDA',
+        'dark-on-tertiary': '#003731',
+        'dark-tertiary-container': '#65CEBF',
+        'dark-on-tertiary-container': '#00564D',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101417',
+        'dark-on-background': '#E0E2E7',
+        'dark-surface': '#101417',
+        'dark-surface-dim': '#101417',
+        'dark-surface-bright': '#36393D',
+        'dark-surface-container-lowest': '#0B0F12',
+        'dark-surface-container-low': '#191C1F',
+        'dark-surface-container': '#1D2023',
+        'dark-surface-container-high': '#272A2E',
+        'dark-surface-container-highest': '#323539',
+        'dark-on-surface': '#E0E2E7',
+        'dark-surface-variant': '#40484F',
+        'dark-on-surface-variant': '#C0C7D0',
+        'dark-outline': '#8A929A',
+        'dark-outline-variant': '#40484F',
+        'dark-inverse-surface': '#E0E2E7',
+        'dark-inverse-on-surface': '#2D3134',
+        'dark-inverse-primary': '#006493',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Afacad Flux"', 'sans-serif'],
+        'headline': ['"Afacad Flux"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-lg': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'screen-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'screen-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'screen-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    @keyframes screenEnter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-screen-enter {
+      animation: screenEnter 240ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-screen-enter { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Barra superior mobile -->
+    <header class="lg:hidden flex items-center justify-between px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-20">
+      <div class="flex items-center gap-gutter-sm">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDzfIVnE3yNoNFu694HLDF5FzKRkcC4ZECQCSfvJmF35CTxqoGd5F6jJmieMXOu-0r4yD6XnfaHdst8Cpi0pasmx_RXMH2TwDAscdqO01yJc_SpizoTp4Q7bCU65nlWWwK5SdP9hzxGQ_M77JwfecC8qqFTCSky37QJp0V-H22o0dlUFgIhZS4LAWdnXjgNtmueo1NmBQe6TrxFOjsAO3Fyo6m788Il4suVi1vG-DbDWkjdjs4" alt="Toliso" class="w-9 h-9 object-contain shrink-0" data-stitch-original-src="9404b860f288de6e===../../images/toliso_icon.png">
+        <span data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Toliso</span>
+      </div>
+      <button id="mobile-menu-btn" type="button" aria-label="Abrir menu" class="inline-flex items-center justify-center w-10 h-10 rounded text-light-on-surface hover:bg-baby-blue-tint transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">menu</span>
+      </button>
+    </header>
+
+    <!-- Navegação lateral compartilhada -->
+    <aside id="app-sidebar" class="hidden lg:flex lg:w-[248px] shrink-0 min-h-screen bg-light-surface-container-lowest border-r border-light-outline-variant p-gutter-lg flex-col justify-between z-30">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDzfIVnE3yNoNFu694HLDF5FzKRkcC4ZECQCSfvJmF35CTxqoGd5F6jJmieMXOu-0r4yD6XnfaHdst8Cpi0pasmx_RXMH2TwDAscdqO01yJc_SpizoTp4Q7bCU65nlWWwK5SdP9hzxGQ_M77JwfecC8qqFTCSky37QJp0V-H22o0dlUFgIhZS4LAWdnXjgNtmueo1NmBQe6TrxFOjsAO3Fyo6m788Il4suVi1vG-DbDWkjdjs4" alt="Toliso" class="w-10 h-10 object-contain shrink-0" data-stitch-original-src="9404b860f288de6e===../../images/toliso_icon.png">
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Toliso</span>
+          </div>
+          <button id="mobile-close-btn" type="button" aria-label="Fechar menu" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <nav aria-label="Navegação principal" class="flex flex-col gap-gutter-xs">
+          <a href="../assistente/AssistenteGastos.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-baby-blue-tint text-light-on-primary-container border border-baby-blue-soft transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">chat_bubble</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Assistente</span>
+          </a>
+          <a href="../planilha/PlanilhaGastos.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">table_chart</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Planilha</span>
+          </a>
+          <a href="../dashboard/DashboardGastos.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bar_chart</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Dashboard</span>
+          </a>
+        </nav>
+      </div>
+
+      <footer class="pt-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <div class="w-9 h-9 rounded-full bg-baby-blue-soft text-light-on-primary-container flex items-center justify-center shrink-0">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">MC</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Mariana Costa</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Plano Familiar</span>
+          </div>
+        </div>
+        <a href="../login/Login.html" aria-label="Sair da conta" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+        </a>
+      </footer>
+    </aside>
+
+    <!-- Área principal -->
+    <main class="flex-1 p-gutter-md lg:p-gutter-xl animate-screen-enter">
+      <div class="max-w-[1160px] mx-auto flex flex-col gap-gutter-lg">
+        <!-- Cabeçalho da página -->
+        <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Comunicação com o assistente</h1>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+              Informe seus gastos em linguagem natural para preencher a planilha de dezembro automaticamente.
+            </p>
+          </div>
+          <a href="../planilha/PlanilhaGastos.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-baby-blue-tint text-light-on-primary-container border border-baby-blue-soft font-body transition-colors duration-state-change hover:bg-baby-blue-soft self-start sm:self-auto">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">table_chart</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Abrir planilha</span>
+          </a>
+        </header>
+
+        <!-- Grade principal: Chat + Resumo lateral -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Coluna do chat -->
+          <section class="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg flex flex-col overflow-hidden">
+            <div class="px-gutter-lg py-gutter-md border-b border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <div class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+                </div>
+                <div class="flex flex-col">
+                  <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Assistente de Lançamentos</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary">Conectado à Planilha de Dezembro 2026</span>
+                </div>
+              </div>
+              <span data-design-text-token="label-sm" class="px-2.5 py-0.5 rounded-full bg-baby-blue-tint text-light-on-primary-container font-label text-label-sm">34 lançamentos</span>
+            </div>
+
+            <!-- Histórico de mensagens -->
+            <div id="chat-messages" class="p-gutter-lg flex flex-col gap-gutter-lg min-h-[420px]">
+              <!-- Mensagem da usuária -->
+              <div class="flex flex-col items-end gap-gutter-xs">
+                <div class="max-w-lg bg-baby-blue-tint border border-baby-blue-soft rounded-lg px-gutter-md py-gutter-sm">
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-primary-container text-pretty">
+                    Oi! Hoje gastei R$ 248,90 no Pão de Açúcar, R$ 42,00 de Uber pro centro e paguei a conta de luz de R$ 189,40.
+                  </p>
+                </div>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Mariana · 14:08</span>
+              </div>
+
+              <!-- Resposta do assistente com tabela extraída -->
+              <div class="flex flex-col items-start gap-gutter-xs">
+                <div class="max-w-xl w-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+                    Anotei os 3 gastos na sua planilha de dezembro e já organizei por categoria:
+                  </p>
+
+                  <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded divide-y divide-light-outline-variant">
+                    <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                      <div class="flex items-center gap-gutter-sm min-w-0">
+                        <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface truncate">Supermercado Pão de Açúcar</span>
+                        <span data-design-text-token="label-sm" class="px-2 py-0.5 rounded-full bg-baby-blue-tint text-light-on-primary-container font-label text-label-sm shrink-0">Alimentação</span>
+                      </div>
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0">R$ 248,90</span>
+                    </div>
+                    <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                      <div class="flex items-center gap-gutter-sm min-w-0">
+                        <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface truncate">Uber — Centro</span>
+                        <span data-design-text-token="label-sm" class="px-2 py-0.5 rounded-full bg-light-secondary-container/30 text-light-on-secondary-container font-label text-label-sm shrink-0">Transporte</span>
+                      </div>
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0">R$ 42,00</span>
+                    </div>
+                    <div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                      <div class="flex items-center gap-gutter-sm min-w-0">
+                        <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface truncate">Conta de energia (Enel)</span>
+                        <span data-design-text-token="label-sm" class="px-2 py-0.5 rounded-full bg-light-tertiary-container/30 text-light-on-tertiary-container font-label text-label-sm shrink-0">Casa</span>
+                      </div>
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0">R$ 189,40</span>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary flex items-center gap-1">
+                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+                      Total adicionado: R$ 480,30
+                    </span>
+                    <a href="../planilha/PlanilhaGastos.html" data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary hover:underline inline-flex items-center gap-1">
+                      Conferir na planilha
+                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+                    </a>
+                  </div>
+                </div>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Plana · 14:08</span>
+              </div>
+            </div>
+
+            <!-- Sugestões rápidas + compositor -->
+            <div class="p-gutter-md border-t border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-sm">
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <button type="button" data-quick-prompt="Farmácia Drogasil R$ 68,50" class="quick-prompt px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:bg-baby-blue-tint hover:text-light-on-primary-container hover:border-baby-blue-soft transition-colors duration-state-change">
+                  + Farmácia R$ 68,50
+                </button>
+                <button type="button" data-quick-prompt="Almoço em família R$ 145,00" class="quick-prompt px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:bg-baby-blue-tint hover:text-light-on-primary-container hover:border-baby-blue-soft transition-colors duration-state-change">
+                  + Almoço em família R$ 145,00
+                </button>
+                <button type="button" data-quick-prompt="Gasolina posto Ipiranga R$ 180,00" class="quick-prompt px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:bg-baby-blue-tint hover:text-light-on-primary-container hover:border-baby-blue-soft transition-colors duration-state-change">
+                  + Gasolina R$ 180,00
+                </button>
+              </div>
+
+              <form id="chat-form" class="flex items-center gap-gutter-sm">
+                <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Anexar nota fiscal ou comprovante" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change hover:bg-baby-blue-tint hover:text-light-on-primary-container shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">attach_file</span>
+                </button>
+                <input id="chat-input" type="text" placeholder="Ex.: Padaria R$ 24,50 no débito..." class="flex-1 rounded px-gutter-md py-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-baby-blue-soft focus:outline-none transition-colors duration-state-change">
+                <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="submit" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-primary text-light-on-primary font-body transition-colors duration-state-change hover:bg-light-on-primary-container shrink-0">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">Enviar gasto</span>
+                </button>
+              </form>
+            </div>
+          </section>
+
+          <!-- Coluna lateral: resumo rápido do dia -->
+          <aside class="lg:col-span-4 flex flex-col gap-gutter-md">
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant">Registrado hoje</h2>
+                <span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">today</span>
+              </header>
+              <p id="today-total" data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-on-surface tabular-nums">R$ 480,30</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">3 itens preenchidos na planilha de dezembro.</p>
+            </article>
+
+            <a href="../dashboard/DashboardGastos.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-baby-blue-tint border border-baby-blue-soft rounded-lg p-gutter-lg flex flex-col gap-gutter-sm transition-colors duration-state-change hover:bg-baby-blue-soft">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-primary-container">Ver resumo de dezembro</h2>
+                <span class="material-symbols-outlined text-[20px] text-light-on-primary-container" aria-hidden="true">arrow_forward</span>
+              </header>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-primary-container text-balance">
+                Você está 12% abaixo do orçamento mensal até agora.
+              </p>
+            </a>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var menuBtn = document.getElementById('mobile-menu-btn');
+      var closeBtn = document.getElementById('mobile-close-btn');
+      var sidebar = document.getElementById('app-sidebar');
+      if (menuBtn && sidebar) {
+        menuBtn.addEventListener('click', function () {
+          sidebar.classList.remove('hidden');
+          sidebar.classList.add('fixed', 'inset-y-0', 'left-0', 'flex');
+        });
+      }
+      if (closeBtn && sidebar) {
+        closeBtn.addEventListener('click', function () {
+          sidebar.classList.add('hidden');
+          sidebar.classList.remove('fixed', 'inset-y-0', 'left-0', 'flex');
+        });
+      }
+
+      var chatForm = document.getElementById('chat-form');
+      var chatInput = document.getElementById('chat-input');
+      var chatMessages = document.getElementById('chat-messages');
+      var quickBtns = document.querySelectorAll('.quick-prompt');
+
+      quickBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          chatInput.value = btn.getAttribute('data-quick-prompt') || '';
+          chatInput.focus();
+        });
+      });
+
+      if (chatForm && chatInput && chatMessages) {
+        chatForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var text = chatInput.value.trim();
+          if (!text) return;
+
+          var userWrap = document.createElement('div');
+          userWrap.className = 'flex flex-col items-end gap-gutter-xs animate-screen-enter';
+          userWrap.innerHTML =
+            '<div class="max-w-lg bg-baby-blue-tint border border-baby-blue-soft rounded-lg px-gutter-md py-gutter-sm">' +
+            '<p class="font-body text-body-md text-light-on-primary-container"></p></div>' +
+            '<span class="font-label text-label-sm text-light-on-surface-variant">Mariana · Agora</span>';
+          userWrap.querySelector('p').textContent = text;
+          chatMessages.appendChild(userWrap);
+
+          var botWrap = document.createElement('div');
+          botWrap.className = 'flex flex-col items-start gap-gutter-xs animate-screen-enter';
+          botWrap.innerHTML =
+            '<div class="max-w-xl w-full bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm">' +
+            '<div class="flex items-center gap-gutter-sm"><span class="material-symbols-outlined text-[18px] text-light-tertiary">check_circle</span>' +
+            '<span class="font-body text-body-md text-light-on-surface">Lançamento adicionado na planilha de dezembro.</span></div>' +
+            '<a href="../planilha/PlanilhaGastos.html" class="font-label text-label-lg text-light-primary hover:underline shrink-0">Ver planilha</a></div>' +
+            '<span class="font-label text-label-sm text-light-on-surface-variant">Plana · Agora</span>';
+          chatMessages.appendChild(botWrap);
+
+          chatInput.value = '';
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
