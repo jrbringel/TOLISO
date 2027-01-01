@@ -15,6 +15,15 @@ export const EXPENSE_SOURCES = ['Via assistente', 'Manual', 'Recorrente'] as con
 
 export type ExpenseSource = (typeof EXPENSE_SOURCES)[number];
 
+export const CATEGORY_CHART_COLORS: Record<ExpenseCategory, string> = {
+  Casa: '#006493',
+  Alimentação: '#7CC4FA',
+  Transporte: '#E07A5F',
+  Saúde: '#2A9D8F',
+  Lazer: '#65CEBF',
+  Outros: '#707880',
+};
+
 export const LIMITS = {
   DISPLAY_NAME_MAX: 100,
   PLAN_LABEL_MAX: 60,
@@ -60,6 +69,13 @@ export interface ExtractedItemSummary {
   amount: number;
 }
 
+export interface ParsedAssistantItem {
+  description: string;
+  category: ExpenseCategory;
+  amount: number;
+  date?: string;
+}
+
 export interface ChatMessageRecord {
   id: string;
   ownerId: string;
@@ -71,7 +87,86 @@ export interface ChatMessageRecord {
   createdAt?: Timestamp | null;
 }
 
+export interface AttachedReceipt {
+  name: string;
+  mimeType: string;
+  base64: string;
+  previewDataUrl: string;
+  originalSizeBytes: number;
+  compressedSizeBytes: number;
+}
+
+export interface PendingDuplicateReview {
+  userText: string;
+  assistantReply: string;
+  monthKey: string;
+  duplicateItems: ParsedAssistantItem[];
+  savedCount: number;
+}
+
+export interface AssistantJobBanner {
+  status: 'idle' | 'processing' | 'success' | 'error' | 'duplicate';
+  message: string;
+  monthKey?: string;
+}
+
 export type AppRoute = 'assistente' | 'planilha' | 'dashboard';
+
+const MONTH_NAMES_PT = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+] as const;
+
+export function formatMonthLabel(monthKey: string): string {
+  const match = /^([0-9]{4})-([0-9]{2})$/.exec(monthKey);
+  if (!match) return DEFAULT_MONTH_LABEL;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const name = MONTH_NAMES_PT[monthIdx] ?? 'Dezembro';
+  return `${name} ${year}`;
+}
+
+export function formatMonthFileSlug(monthKey: string): string {
+  return formatMonthLabel(monthKey)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '_');
+}
+
+export function shiftMonthKey(monthKey: string, delta: number): string {
+  const match = /^([0-9]{4})-([0-9]{2})$/.exec(monthKey);
+  if (!match) return DEFAULT_MONTH_KEY;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const date = new Date(year, monthIdx + delta, 1);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function getDaysInMonth(monthKey: string): number {
+  const match = /^([0-9]{4})-([0-9]{2})$/.exec(monthKey);
+  if (!match) return 31;
+  return new Date(Number(match[1]), Number(match[2]), 0).getDate();
+}
+
+export function getDefaultDateForMonth(monthKey: string): string {
+  if (monthKey === DEFAULT_MONTH_KEY) return DEFAULT_TODAY_BR;
+  const match = /^([0-9]{4})-([0-9]{2})$/.exec(monthKey);
+  if (!match) return DEFAULT_TODAY_BR;
+  const days = getDaysInMonth(monthKey);
+  return `${String(days).padStart(2, '0')}/${match[2]}/${match[1]}`;
+}
 
 export function formatBRL(value: number): string {
   return value.toLocaleString('pt-BR', {
@@ -112,6 +207,39 @@ export function getWeekOfMonthFromBrDate(dateBr: string): number {
   return 4;
 }
 
+export function compareBrDates(a: string, b: string): number {
+  const toNum = (d: string) => {
+    const m = /^([0-9]{2})\/([0-9]{2})\/([0-9]{4})$/.exec(d.trim());
+    if (!m) return 0;
+    return Number(`${m[3]}${m[2]}${m[1]}`);
+  };
+  return toNum(a) - toNum(b);
+}
+
+export function normalizeTextForDedup(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function isDuplicateExpense(
+  candidate: { description: string; amount: number; date: string },
+  existing: ExpenseRecord[],
+): boolean {
+  const candDesc = normalizeTextForDedup(candidate.description);
+  const candAmount = candidate.amount.toFixed(2);
+  return existing.some((row) => {
+    if (row.date !== candidate.date) return false;
+    if (row.amount.toFixed(2) !== candAmount) return false;
+    const rowDesc = normalizeTextForDedup(row.description);
+    if (!candDesc || !rowDesc) return true;
+    return rowDesc === candDesc || rowDesc.includes(candDesc) || candDesc.includes(rowDesc);
+  });
+}
+
 export function getCurrentTimeLabel(): string {
   const now = new Date();
   return now.toLocaleTimeString('pt-BR', {
@@ -130,11 +258,4 @@ export function getInitials(name: string): string {
 export function sanitizeIdSegment(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-}
-
-export function getDashboardCategoryBucket(category: ExpenseCategory): string {
-  if (category === 'Casa') return 'Casa e Moradia';
-  if (category === 'Alimentação') return 'Alimentação';
-  if (category === 'Transporte') return 'Transporte';
-  return 'Saúde e Lazer';
 }

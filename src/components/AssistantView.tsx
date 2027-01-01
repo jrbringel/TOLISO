@@ -1,35 +1,41 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, type ChangeEvent, type FormEvent } from 'react';
 import type {
   AppRoute,
+  AttachedReceipt,
   ChatMessageRecord,
-  ExpenseCategory,
   ExpenseRecord,
   ExtractedItemSummary,
+  PendingDuplicateReview,
 } from '../types';
 import {
-  DEFAULT_MONTH_LABEL,
-  DEFAULT_TODAY_BR,
   LIMITS,
   formatBRL,
+  formatMonthLabel,
+  getDefaultDateForMonth,
 } from '../types';
+import { compressReceiptImage, formatFileSize } from '../utils/imageCompress';
 import { CategoryBadge } from './CategoryBadge';
+import { MonthSelector } from './MonthSelector';
 
 interface AssistantViewProps {
   messages: ChatMessageRecord[];
   expenses: ExpenseRecord[];
+  monthKey: string;
+  onChangeMonth: (nextMonthKey: string) => void;
   monthlyBudget: number;
   userName: string;
+  inputText: string;
+  onInputTextChange: (value: string) => void;
+  attachedReceipt: AttachedReceipt | null;
+  onAttachReceipt: (receipt: AttachedReceipt | null) => void;
+  submitting: boolean;
+  errorMsg: string | null;
+  onSetErrorMsg: (msg: string | null) => void;
+  pendingDuplicate: PendingDuplicateReview | null;
+  onConfirmDuplicates: () => Promise<void>;
+  onDismissDuplicates: () => void;
+  onSubmitTurn: () => Promise<void>;
   onNavigate: (route: AppRoute) => void;
-  onLogAssistantTurn: (
-    userText: string,
-    assistantReply: string,
-    items: Array<{
-      description: string;
-      category: ExpenseCategory;
-      amount: number;
-      date?: string;
-    }>,
-  ) => Promise<void>;
   onSeedSampleData: () => Promise<void>;
   seeding: boolean;
 }
@@ -43,27 +49,32 @@ const QUICK_PROMPTS = [
 export function AssistantView({
   messages,
   expenses,
+  monthKey,
+  onChangeMonth,
   monthlyBudget,
   userName,
+  inputText,
+  onInputTextChange,
+  attachedReceipt,
+  onAttachReceipt,
+  submitting,
+  errorMsg,
+  onSetErrorMsg,
+  pendingDuplicate,
+  onConfirmDuplicates,
+  onDismissDuplicates,
+  onSubmitTurn,
   onNavigate,
-  onLogAssistantTurn,
   onSeedSampleData,
   seeding,
 }: AssistantViewProps) {
-  const [inputText, setInputText] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [attachedFile, setAttachedFile] = useState<{
-    name: string;
-    mimeType: string;
-    base64: string;
-  } | null>(null);
-
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  const todayExpenses = expenses.filter((e) => e.date === DEFAULT_TODAY_BR);
+  const monthLabel = formatMonthLabel(monthKey);
+  const refDate = getDefaultDateForMonth(monthKey);
+  const todayExpenses = expenses.filter((e) => e.date === refDate);
   const todayTotal = todayExpenses.reduce((sum, e) => sum + e.amount, 0);
   const monthTotal = expenses.reduce((sum, e) => sum + e.amount, 0);
   const budgetPctDiff =
@@ -71,123 +82,68 @@ export function AssistantView({
 
   const firstName = userName.trim().split(/\s+/)[0] || 'Mariana';
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length, submitting]);
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setErrorMsg('Anexe uma imagem (JPG, PNG ou WebP) da nota fiscal ou comprovante.');
+      onSetErrorMsg('Anexe uma imagem (JPG, PNG ou WebP) da nota fiscal ou comprovante.');
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      setErrorMsg('A imagem deve ter no máximo 4 MB.');
+    if (file.size > 12 * 1024 * 1024) {
+      onSetErrorMsg('A imagem deve ter no máximo 12 MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const base64 = result.includes(',') ? result.split(',')[1] : '';
-      if (base64) {
-        setAttachedFile({
-          name: file.name,
-          mimeType: file.type,
-          base64,
-        });
-        setErrorMsg(null);
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+    try {
+      const compressed = await compressReceiptImage(file);
+      onAttachReceipt(compressed);
+      onSetErrorMsg(null);
+    } catch (err) {
+      onSetErrorMsg(
+        err instanceof Error ? err.message : 'Não foi possível preparar a imagem do comprovante.',
+      );
+    }
   };
 
   const handleQuickPrompt = (promptText: string) => {
-    setInputText(promptText);
+    onInputTextChange(promptText);
     textInputRef.current?.focus();
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const trimmed = inputText.trim().slice(0, LIMITS.CONTENT_MAX);
-    if (!trimmed && !attachedFile) return;
-
-    setSubmitting(true);
-    setErrorMsg(null);
-
-    try {
-      const existingSummary = `Total gasto no mês: ${formatBRL(monthTotal)} de um orçamento de ${formatBRL(monthlyBudget)} (${expenses.length} lançamentos).`;
-
-      const response = await fetch('/api/assistant/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          imageBase64: attachedFile?.base64,
-          imageMimeType: attachedFile?.mimeType,
-          monthLabel: DEFAULT_MONTH_LABEL,
-          existingSummary,
-        }),
-      });
-
-      const data = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        reply?: string;
-        items?: Array<{
-          description: string;
-          category: ExpenseCategory;
-          amount: number;
-          date?: string;
-        }>;
-      };
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Erro ao conversar com o assistente.');
-      }
-
-      const userLabel =
-        trimmed || (attachedFile ? `Comprovante anexado: ${attachedFile.name}` : 'Novo comprovante');
-      const items = Array.isArray(data.items) ? data.items : [];
-      const reply = data.reply || 'Pronto, analisei sua mensagem.';
-
-      await onLogAssistantTurn(userLabel, reply, items);
-
-      setInputText('');
-      setAttachedFile(null);
-      window.setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      }, 60);
-    } catch (error) {
-      setErrorMsg(
-        error instanceof Error
-          ? error.message
-          : 'Não foi possível enviar sua mensagem. Tente novamente.',
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    void onSubmitTurn();
   };
 
   return (
     <div className="max-w-[1160px] mx-auto flex flex-col gap-gutter-lg animate-screen-enter">
       {/* Cabeçalho da página */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-md">
+      <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="font-headline text-headline-lg text-light-on-surface">
             Comunicação com o assistente
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Informe seus gastos em linguagem natural para preencher a planilha de dezembro
-            automaticamente.
+            Envie mensagens ou comprovantes; o processamento continua mesmo ao trocar de aba.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('planilha')}
-          className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-baby-blue-tint text-light-on-primary-container border border-baby-blue-soft font-body transition-colors duration-state-change hover:bg-baby-blue-soft self-start sm:self-auto whitespace-nowrap shrink-0"
-        >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            table_chart
-          </span>
-          <span className="font-label text-label-lg">Abrir planilha</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-gutter-sm self-start md:self-auto">
+          <MonthSelector monthKey={monthKey} onChange={onChangeMonth} />
+          <button
+            type="button"
+            onClick={() => onNavigate('planilha')}
+            className="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-[40px] rounded bg-baby-blue-tint text-light-on-primary-container border border-baby-blue-soft font-body transition-colors duration-state-change hover:bg-baby-blue-soft whitespace-nowrap shrink-0"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              table_chart
+            </span>
+            <span className="font-label text-label-lg">Abrir planilha</span>
+          </button>
+        </div>
       </header>
 
       {/* Grade principal: Chat + Resumo lateral */}
@@ -206,17 +162,17 @@ export function AssistantView({
                   Assistente de Lançamentos
                 </span>
                 <span className="font-label text-label-sm text-light-tertiary truncate">
-                  Conectado à Planilha de {DEFAULT_MONTH_LABEL}
+                  Conectado à Planilha de {monthLabel}
                 </span>
               </div>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-baby-blue-tint text-light-on-primary-container font-label text-label-sm whitespace-nowrap shrink-0 tabular-nums">
-              {expenses.length} {expenses.length === 1 ? 'lançamento' : 'lançamentos'}
+            <span className="font-label text-label-sm text-light-on-primary-container whitespace-nowrap shrink-0 tabular-nums">
+              {expenses.length} {expenses.length === 1 ? 'lançamento no mês' : 'lançamentos no mês'}
             </span>
           </div>
 
           {/* Histórico de mensagens */}
-          <div className="p-gutter-lg flex flex-col gap-gutter-lg min-h-[420px] max-h-[560px] overflow-y-auto">
+          <div className="p-gutter-lg flex flex-col gap-gutter-lg min-h-[420px] max-h-[540px] overflow-y-auto">
             {messages.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center gap-gutter-md py-gutter-xl">
                 <div className="w-12 h-12 rounded-full bg-baby-blue-tint text-light-primary flex items-center justify-center">
@@ -316,7 +272,7 @@ export function AssistantView({
                       )}
                     </div>
                     <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
-                      Plana · {msg.timeLabel}
+                      Toliso · {msg.timeLabel}
                     </span>
                   </div>
                 ),
@@ -333,7 +289,7 @@ export function AssistantView({
                     progress_activity
                   </span>
                   <span className="font-body text-body-md text-light-on-surface-variant">
-                    Organizando os lançamentos na planilha...
+                    Analisando em segundo plano — você pode trocar de aba se quiser...
                   </span>
                 </div>
               </div>
@@ -342,47 +298,115 @@ export function AssistantView({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Sugestões rápidas + compositor */}
+          {/* Sugestões rápidas + alertas + compositor */}
           <div className="p-gutter-md border-t border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-sm">
-            {errorMsg && (
+            {pendingDuplicate && (
               <div
                 role="alert"
-                className="rounded-md bg-light-error-container border border-light-error/30 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-body-md text-light-on-error-container"
+                className="rounded-md bg-light-secondary-container/20 border border-light-secondary-container p-gutter-md flex flex-col gap-gutter-sm"
               >
-                <span>{errorMsg}</span>
-                <button
-                  type="button"
-                  onClick={() => setErrorMsg(null)}
-                  aria-label="Fechar aviso"
-                  className="text-light-on-error-container hover:opacity-75"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    close
+                <div className="flex items-start gap-gutter-sm">
+                  <span
+                    className="material-symbols-outlined text-[20px] text-light-on-secondary-container shrink-0"
+                    aria-hidden="true"
+                  >
+                    warning
                   </span>
-                </button>
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <span className="font-label text-label-lg text-light-on-secondary-container">
+                      Possível lançamento duplicado detectado
+                    </span>
+                    <p className="font-body text-body-md text-light-on-secondary-container">
+                      Já existe um registro semelhante nesta data e valor na planilha de{' '}
+                      {formatMonthLabel(pendingDuplicate.monthKey)}. Deseja salvar mesmo assim?
+                    </p>
+                    <ul className="flex flex-col gap-1 pt-1">
+                      {pendingDuplicate.duplicateItems.map((dup, i) => (
+                        <li
+                          key={`dup-${i}`}
+                          className="font-mono text-mono-md text-light-on-secondary-container tabular-nums"
+                        >
+                          {dup.description} — {formatBRL(dup.amount)} ({dup.date || refDate})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-gutter-sm justify-end">
+                  <button
+                    type="button"
+                    onClick={onDismissDuplicates}
+                    className="px-gutter-md py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface hover:bg-light-surface-container"
+                  >
+                    Ignorar duplicado
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onConfirmDuplicates()}
+                    className="px-gutter-md py-1.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm hover:opacity-90"
+                  >
+                    Salvar mesmo assim
+                  </button>
+                </div>
               </div>
             )}
 
-            {attachedFile && (
-              <div className="flex items-center justify-between gap-gutter-sm px-gutter-md py-1.5 rounded bg-baby-blue-tint border border-baby-blue-soft">
-                <div className="flex items-center gap-gutter-sm min-w-0">
-                  <span
-                    className="material-symbols-outlined text-[18px] text-light-on-primary-container"
-                    aria-hidden="true"
+            {errorMsg && (
+              <div
+                role="alert"
+                className="rounded-md bg-light-error-container border border-light-error/30 px-gutter-md py-gutter-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-sm text-body-md text-light-on-error-container"
+              >
+                <span>{errorMsg}</span>
+                <div className="flex items-center gap-gutter-sm shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('planilha')}
+                    className="font-label text-label-sm underline whitespace-nowrap hover:opacity-80"
                   >
-                    receipt_long
-                  </span>
-                  <span className="font-label text-label-sm text-light-on-primary-container truncate">
-                    {attachedFile.name}
-                  </span>
+                    Registrar na planilha
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetErrorMsg(null)}
+                    aria-label="Fechar aviso"
+                    className="text-light-on-error-container hover:opacity-75"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {attachedReceipt && (
+              <div className="flex items-center justify-between gap-gutter-sm px-gutter-md py-2 rounded bg-baby-blue-tint border border-baby-blue-soft">
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <img
+                    src={attachedReceipt.previewDataUrl}
+                    alt="Prévia do comprovante"
+                    className="w-10 h-10 rounded object-cover border border-baby-blue-soft shrink-0"
+                  />
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-label text-label-sm text-light-on-primary-container truncate">
+                      {attachedReceipt.name}
+                    </span>
+                    <span className="font-body text-label-sm text-light-on-primary-container/80 tabular-nums">
+                      Otimizado: {formatFileSize(attachedReceipt.compressedSizeBytes)}
+                      {attachedReceipt.originalSizeBytes > attachedReceipt.compressedSizeBytes
+                        ? ` (de ${formatFileSize(attachedReceipt.originalSizeBytes)})`
+                        : ''}
+                    </span>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setAttachedFile(null)}
+                  disabled={submitting}
+                  onClick={() => onAttachReceipt(null)}
                   aria-label="Remover anexo"
-                  className="text-light-on-primary-container hover:opacity-75"
+                  className="text-light-on-primary-container hover:opacity-75 disabled:opacity-40"
                 >
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     close
                   </span>
                 </button>
@@ -402,12 +426,12 @@ export function AssistantView({
               ))}
             </div>
 
-            <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-gutter-sm">
+            <form onSubmit={handleFormSubmit} className="flex items-center gap-gutter-sm">
               <input
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
-                onChange={handleFileChange}
+                onChange={(e) => void handleFileChange(e)}
                 className="hidden"
               />
               <button
@@ -427,13 +451,13 @@ export function AssistantView({
                 type="text"
                 value={inputText}
                 maxLength={LIMITS.CONTENT_MAX}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => onInputTextChange(e.target.value)}
                 placeholder="Ex.: Padaria R$ 24,50 no débito..."
                 className="flex-1 min-w-0 rounded px-gutter-md py-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-2 focus:ring-baby-blue-soft focus:outline-none transition-colors duration-state-change"
               />
               <button
                 type="submit"
-                disabled={submitting || (!inputText.trim() && !attachedFile)}
+                disabled={submitting || (!inputText.trim() && !attachedReceipt)}
                 className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[40px] rounded bg-light-primary text-light-on-primary font-body transition-colors duration-state-change hover:bg-light-on-primary-container shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -445,12 +469,12 @@ export function AssistantView({
           </div>
         </section>
 
-        {/* Coluna lateral: resumo rápido do dia */}
+        {/* Coluna lateral: resumo rápido */}
         <aside className="lg:col-span-4 flex flex-col gap-gutter-md">
           <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">
             <header className="flex items-center justify-between gap-gutter-sm">
               <h2 className="font-label text-label-lg text-light-on-surface-variant">
-                Registrado hoje
+                Dia de referência ({refDate.slice(0, 5)})
               </h2>
               <span
                 className="material-symbols-outlined text-[20px] text-light-primary"
@@ -464,8 +488,7 @@ export function AssistantView({
             </p>
             <p className="font-body text-body-md text-light-on-surface-variant tabular-nums">
               {todayExpenses.length}{' '}
-              {todayExpenses.length === 1 ? 'item preenchido' : 'itens preenchidos'} na planilha de
-              dezembro.
+              {todayExpenses.length === 1 ? 'item preenchido' : 'itens preenchidos'} neste dia.
             </p>
           </article>
 
@@ -476,7 +499,7 @@ export function AssistantView({
           >
             <header className="w-full flex items-center justify-between gap-gutter-sm">
               <h2 className="font-title text-title-md text-light-on-primary-container">
-                Ver resumo de dezembro
+                Ver resumo de {monthLabel}
               </h2>
               <span
                 className="material-symbols-outlined text-[20px] text-light-on-primary-container"
@@ -491,6 +514,19 @@ export function AssistantView({
                 : `Você ultrapassou o orçamento mensal em ${Math.abs(budgetPctDiff)}%.`}
             </p>
           </button>
+
+          <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex items-start gap-gutter-sm">
+            <span
+              className="material-symbols-outlined text-[18px] text-light-tertiary shrink-0 mt-0.5"
+              aria-hidden="true"
+            >
+              verified_user
+            </span>
+            <p className="font-body text-label-sm text-light-on-surface-variant leading-relaxed">
+              Cada comprovante gera <strong>1 lançamento consolidado</strong> automaticamente, com
+              proteção contra duplicidade antes de salvar na planilha.
+            </p>
+          </article>
         </aside>
       </div>
     </div>

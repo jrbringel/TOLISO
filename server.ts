@@ -31,13 +31,30 @@ interface ParseRequestBody {
   imageBase64?: unknown;
   imageMimeType?: unknown;
   monthLabel?: unknown;
+  defaultDate?: unknown;
   existingSummary?: unknown;
 }
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+let cachedApiKey = '';
+let cachedClient: GoogleGenAI | null = null;
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    cachedApiKey = '';
+    cachedClient = null;
+    return null;
+  }
+  if (cachedClient && cachedApiKey === apiKey) {
+    return cachedClient;
+  }
+  cachedApiKey = apiKey;
+  cachedClient = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+  return cachedClient;
+}
 
 const ALLOWED_IMAGE_MIME = new Set([
   'image/jpeg',
@@ -47,25 +64,73 @@ const ALLOWED_IMAGE_MIME = new Set([
   'image/heif',
 ]);
 
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 function sanitizeCategory(value: unknown): AllowedCategory {
   if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
+    const normalized = normalizeText(value);
     for (const cat of ALLOWED_CATEGORIES) {
-      if (cat.toLowerCase() === normalized) return cat;
+      if (normalizeText(cat) === normalized) return cat;
     }
-    if (normalized.includes('aliment') || normalized.includes('mercad') || normalized.includes('restaur') || normalized.includes('comida') || normalized.includes('padar')) {
+    if (
+      normalized.includes('aliment') ||
+      normalized.includes('mercad') ||
+      normalized.includes('restaur') ||
+      normalized.includes('comida') ||
+      normalized.includes('padar') ||
+      normalized.includes('lanch') ||
+      normalized.includes('cafe')
+    ) {
       return 'Alimentação';
     }
-    if (normalized.includes('casa') || normalized.includes('moradia') || normalized.includes('luz') || normalized.includes('energ') || normalized.includes('alug') || normalized.includes('água') || normalized.includes('agua')) {
+    if (
+      normalized.includes('casa') ||
+      normalized.includes('moradia') ||
+      normalized.includes('luz') ||
+      normalized.includes('energ') ||
+      normalized.includes('alug') ||
+      normalized.includes('agua') ||
+      normalized.includes('internet') ||
+      normalized.includes('condomin')
+    ) {
       return 'Casa';
     }
-    if (normalized.includes('transp') || normalized.includes('uber') || normalized.includes('gasol') || normalized.includes('combust') || normalized.includes('ôni') || normalized.includes('metro')) {
+    if (
+      normalized.includes('transp') ||
+      normalized.includes('uber') ||
+      normalized.includes('99') ||
+      normalized.includes('gasol') ||
+      normalized.includes('combust') ||
+      normalized.includes('onib') ||
+      normalized.includes('metro') ||
+      normalized.includes('estacion')
+    ) {
       return 'Transporte';
     }
-    if (normalized.includes('saúd') || normalized.includes('saud') || normalized.includes('farm') || normalized.includes('medic') || normalized.includes('drog')) {
+    if (
+      normalized.includes('saud') ||
+      normalized.includes('farm') ||
+      normalized.includes('medic') ||
+      normalized.includes('drog') ||
+      normalized.includes('consult') ||
+      normalized.includes('exame')
+    ) {
       return 'Saúde';
     }
-    if (normalized.includes('lazer') || normalized.includes('cinema') || normalized.includes('viag') || normalized.includes('show')) {
+    if (
+      normalized.includes('lazer') ||
+      normalized.includes('cinema') ||
+      normalized.includes('viag') ||
+      normalized.includes('show') ||
+      normalized.includes('stream')
+    ) {
       return 'Lazer';
     }
   }
@@ -74,6 +139,40 @@ function sanitizeCategory(value: unknown): AllowedCategory {
 
 function isValidBrDate(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(value.trim());
+}
+
+function deduplicateItems(
+  items: ParsedExpenseItem[],
+  hasReceiptImage: boolean,
+  userRequestedItemization: boolean,
+): ParsedExpenseItem[] {
+  const seenExact = new Set<string>();
+  const unique: ParsedExpenseItem[] = [];
+
+  for (const item of items) {
+    const key = `${normalizeText(item.description)}|${item.amount.toFixed(2)}|${item.date ?? ''}`;
+    if (seenExact.has(key)) continue;
+    seenExact.add(key);
+    unique.push(item);
+  }
+
+  // When a receipt image is attached without an explicit request to itemize,
+  // guard against common duplicate returns where total + payment method share the exact same amount.
+  if (hasReceiptImage && !userRequestedItemization && unique.length > 1) {
+    const firstAmount = unique[0].amount.toFixed(2);
+    const allSameAmount = unique.every((it) => it.amount.toFixed(2) === firstAmount);
+    if (allSameAmount) {
+      return [unique[0]];
+    }
+    // Check if one entry is the exact sum of the remaining entries (subtotal + total mirror)
+    const totalSum = unique.reduce((acc, it) => acc + it.amount, 0);
+    const maxItem = unique.reduce((best, it) => (it.amount > best.amount ? it : best), unique[0]);
+    if (Math.abs(totalSum - maxItem.amount * 2) < 0.05) {
+      return [maxItem];
+    }
+  }
+
+  return unique;
 }
 
 async function startServer() {
@@ -91,6 +190,7 @@ async function startServer() {
           : '';
       const monthLabel =
         typeof body.monthLabel === 'string' ? body.monthLabel.trim().slice(0, 40) : 'Dezembro 2026';
+      const defaultDate = isValidBrDate(body.defaultDate) ? body.defaultDate.trim() : '31/12/2026';
       const existingSummary =
         typeof body.existingSummary === 'string' ? body.existingSummary.trim().slice(0, 600) : '';
 
@@ -99,49 +199,64 @@ async function startServer() {
         return;
       }
 
-      if (!process.env.GEMINI_API_KEY) {
+      const ai = getGeminiClient();
+      if (!ai) {
         res.status(500).json({
           error: 'Chave da API Gemini não configurada no servidor. Verifique Settings > Secrets.',
         });
         return;
       }
 
+      const hasImage = Boolean(imageBase64 && imageMimeType);
+      const normalizedMsg = normalizeText(message);
+      const userRequestedItemization =
+        normalizedMsg.includes('detalh') ||
+        normalizedMsg.includes('separ') ||
+        normalizedMsg.includes('cada item') ||
+        normalizedMsg.includes('itens da nota') ||
+        normalizedMsg.includes('por item');
+
       const systemInstruction = [
-        `Você é Plana, o assistente financeiro pessoal do aplicativo Toliso.`,
-        `Sua função é extrair lançamentos de despesas em português (Brasil) a partir de mensagens naturais ou fotos de notas fiscais/comprovantes, para preencher a planilha de ${monthLabel}.`,
-        `Regras:`,
-        `1. Categorias permitidas exatamente como escrito: "Alimentação", "Casa", "Transporte", "Saúde", "Lazer", "Outros".`,
-        `2. Extraia até 10 itens por mensagem. Se o texto mencionar vários gastos, separe cada um.`,
-        `3. Converta valores para número decimal positivo em reais (ex.: "R$ 248,90" -> 248.9).`,
-        `4. Escreva descrições curtas, claras e naturais em português (máximo 80 caracteres).`,
-        `5. Se houver uma data explícita (ex.: "ontem", "dia 15"), use o formato DD/MM/AAAA considerando hoje como 31/12/2026. Se não houver data, omita "date".`,
-        `6. Se o usuário fizer apenas uma pergunta sobre o orçamento e não informar nenhum gasto novo, retorne items vazio ([]) e responda de forma direta e prestativa usando o resumo atual fornecido.`,
-        `7. No campo "reply", escreva uma frase curta e acolhedora confirmando o registro (ex.: "Anotei os 3 gastos na sua planilha de dezembro e já organizei por categoria:") ou respondendo à dúvida.`,
+        `Você é o assistente financeiro do Toliso.`,
+        `Extraia despesas em português (Brasil) para a planilha de ${monthLabel}.`,
+        `Regras obrigatórias:`,
+        `1. Categorias permitidas exatamente: "Alimentação", "Casa", "Transporte", "Saúde", "Lazer", "Outros".`,
+        `2. COMPROVANTE / NOTA FISCAL / PIX: se houver uma imagem de comprovante, retorne EXATAMENTE 1 lançamento consolidado com o nome do estabelecimento/recebedor e o VALOR FINAL PAGO — a menos que o usuário peça explicitamente para detalhar cada item. NUNCA duplique subtotal, valor pago, imposto, desconto, troco ou linha de cartão/PIX como segundo lançamento.`,
+        `3. Se o texto do usuário citar vários gastos distintos, separe cada um (máx. 10 itens).`,
+        `4. Valores devem ser números decimais positivos em reais (ex.: "R$ 248,90" -> 248.9).`,
+        `5. Descrições curtas e naturais em português (máx. 80 caracteres).`,
+        `6. Data no formato DD/MM/AAAA usando ${defaultDate} como referência quando não estiver explícita.`,
+        `7. Se for apenas uma pergunta sobre o orçamento sem gasto novo, retorne items: [] e responda de forma direta.`,
+        `8. No campo "reply", escreva uma frase curta confirmando o registro ou respondendo à dúvida.`,
         existingSummary ? `Resumo atual do mês: ${existingSummary}` : '',
       ]
         .filter(Boolean)
         .join('\n');
 
-      const input =
-        imageBase64 && imageMimeType
-          ? [
-              {
-                type: 'image' as const,
-                mime_type: imageMimeType,
-                data: imageBase64,
-              },
-              {
-                type: 'text' as const,
-                text: message || 'Extraia todos os gastos visíveis neste comprovante ou nota fiscal.',
-              },
-            ]
-          : message;
+      const input = hasImage
+        ? [
+            {
+              type: 'image' as const,
+              mime_type: imageMimeType,
+              data: imageBase64,
+            },
+            {
+              type: 'text' as const,
+              text:
+                message ||
+                'Leia este comprovante e registre exatamente 1 lançamento consolidado com o estabelecimento/recebedor e o valor final pago.',
+            },
+          ]
+        : message;
 
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
         input,
         system_instruction: systemInstruction,
         store: false,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -150,7 +265,8 @@ async function startServer() {
             properties: {
               reply: {
                 type: 'string',
-                description: 'Resposta curta e amigável em português confirmando os itens ou respondendo à dúvida.',
+                description:
+                  'Resposta curta em português confirmando os lançamentos ou respondendo à dúvida.',
               },
               items: {
                 type: 'array',
@@ -187,7 +303,7 @@ async function startServer() {
           : 'Pronto, analisei sua mensagem.';
 
       const rawItems = Array.isArray(parsed.items) ? parsed.items.slice(0, 10) : [];
-      const items: ParsedExpenseItem[] = [];
+      const sanitizedItems: ParsedExpenseItem[] = [];
       for (const entry of rawItems) {
         if (!entry || typeof entry !== 'object') continue;
         const candidate = entry as Record<string, unknown>;
@@ -206,32 +322,65 @@ async function startServer() {
         if (isValidBrDate(candidate.date)) {
           item.date = candidate.date.trim();
         }
-        items.push(item);
+        sanitizedItems.push(item);
       }
 
+      const items = deduplicateItems(sanitizedItems, hasImage, userRequestedItemization);
       res.json({ reply, items });
     } catch (error) {
-      console.error('Assistant parse error:', error);
+      const errObj = error && typeof error === 'object' ? (error as Record<string, unknown>) : null;
+      const status = typeof errObj?.status === 'number' ? errObj.status : 0;
       const msg = error instanceof Error ? error.message : String(error);
-      if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
-        res.status(403).json({
-          error: 'Chave da API Gemini inválida ou sem permissão. Verifique Settings > Secrets.',
+
+      if (
+        status === 401 ||
+        status === 403 ||
+        msg.includes('401') ||
+        msg.includes('403') ||
+        msg.includes('UNAUTHENTICATED') ||
+        msg.includes('ACCESS_TOKEN_TYPE_UNSUPPORTED') ||
+        msg.includes('PERMISSION_DENIED') ||
+        msg.includes('API_KEY_INVALID')
+      ) {
+        console.warn(
+          `Gemini API authentication failed (${status || 401}). Update GEMINI_API_KEY in Settings > Secrets.`,
+        );
+        res.status(status === 403 ? 403 : 401).json({
+          error:
+            'Chave da API Gemini inválida ou não autorizada. Abra Settings > Secrets, configure uma chave válida do Gemini e tente novamente.',
         });
         return;
       }
-      if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+      if (
+        status === 402 ||
+        msg.includes('402') ||
+        msg.toLowerCase().includes('prepayment credits are depleted')
+      ) {
+        console.warn('Gemini API billing error (402): prepayment credits depleted.');
+        res.status(402).json({
+          error:
+            'Os créditos pré-pagos da chave da API Gemini acabaram. Adicione créditos em aistudio.google.com/billing ou troque a chave em Settings > Secrets.',
+        });
+        return;
+      }
+      if (status === 429 || msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+        console.warn('Gemini API quota exceeded (429).');
         res.status(429).json({
-          error: 'Limite de uso da API Gemini atingido temporariamente. Tente novamente em instantes.',
+          error:
+            'Limite de uso da API Gemini atingido temporariamente. Tente novamente em instantes.',
         });
         return;
       }
+      console.error('Assistant parse error:', status || 'unknown', msg);
       res.status(502).json({
         error: 'Não foi possível processar a mensagem com o assistente agora. Tente novamente.',
       });
     }
   });
 
-  const isProduction = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist', 'index.html'));
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    fs.existsSync(path.join(__dirname, 'dist', 'index.html'));
   const port = Number(process.env.PORT) || 3000;
 
   if (!isProduction) {

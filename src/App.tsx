@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   collection,
@@ -17,24 +17,33 @@ import {
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
 import type {
   AppRoute,
+  AssistantJobBanner,
+  AttachedReceipt,
   ChatMessageRecord,
   ExpenseCategory,
   ExpenseRecord,
+  ParsedAssistantItem,
+  PendingDuplicateReview,
   UserProfile,
 } from './types';
 import {
   DEFAULT_BUDGET,
-  DEFAULT_TODAY_BR,
+  DEFAULT_MONTH_KEY,
   LIMITS,
+  formatBRL,
+  formatMonthLabel,
   getCurrentTimeLabel,
+  getDefaultDateForMonth,
   getMonthKeyFromBrDate,
   getWeekOfMonthFromBrDate,
+  isDuplicateExpense,
   sanitizeIdSegment,
 } from './types';
 import { SAMPLE_EXPENSES, SAMPLE_MESSAGES } from './data/seedData';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
 import { Sidebar } from './components/Sidebar';
+import { BackgroundJobBanner } from './components/BackgroundJobBanner';
 import { AssistantView } from './components/AssistantView';
 import { SpreadsheetView } from './components/SpreadsheetView';
 import { DashboardView } from './components/DashboardView';
@@ -49,8 +58,24 @@ function TolisoApp() {
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
   const [route, setRoute] = useState<AppRoute>('assistente');
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string>(DEFAULT_MONTH_KEY);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
+
+  // Lifted Assistant & Background Processing state (persists across tab switches!)
+  const [assistantInputText, setAssistantInputText] = useState('');
+  const [attachedReceipt, setAttachedReceipt] = useState<AttachedReceipt | null>(null);
+  const [assistantSubmitting, setAssistantSubmitting] = useState(false);
+  const [assistantError, setAssistantError] = useState<string | null>(null);
+  const [pendingDuplicate, setPendingDuplicate] = useState<PendingDuplicateReview | null>(null);
+  const [jobBanner, setJobBanner] = useState<AssistantJobBanner>({ status: 'idle', message: '' });
+
+  // Synchronous ref lock prevents accidental double-submission / duplicate receipt entries
+  const submittingRef = useRef(false);
+  const expensesRef = useRef<ExpenseRecord[]>([]);
+  useEffect(() => {
+    expensesRef.current = expenses;
+  }, [expenses]);
 
   // Auth listener
   useEffect(() => {
@@ -62,6 +87,10 @@ function TolisoApp() {
         setProfileReady(false);
         setExpenses([]);
         setMessages([]);
+        setAttachedReceipt(null);
+        setAssistantInputText('');
+        setPendingDuplicate(null);
+        setJobBanner({ status: 'idle', message: '' });
       }
     });
     return unsubscribe;
@@ -113,16 +142,12 @@ function TolisoApp() {
     };
   }, [authReady, user]);
 
-  // Live expenses listener (owner-scoped + bounded limit; sorted client-side to avoid composite index requirements)
+  // Live expenses listener (owner-scoped + bounded limit; filtered/sorted client-side)
   useEffect(() => {
     if (!authReady || !user || !profileReady) return;
     const uid = user.uid;
     const expPath = `users/${uid}/expenses`;
-    const q = query(
-      collection(db, expPath),
-      where('ownerId', '==', uid),
-      limit(200),
-    );
+    const q = query(collection(db, expPath), where('ownerId', '==', uid), limit(300));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -144,16 +169,12 @@ function TolisoApp() {
     return unsubscribe;
   }, [authReady, user, profileReady]);
 
-  // Live chat messages listener (owner-scoped + bounded limit; sorted client-side)
+  // Live chat messages listener
   useEffect(() => {
     if (!authReady || !user || !profileReady) return;
     const uid = user.uid;
     const msgPath = `users/${uid}/messages`;
-    const q = query(
-      collection(db, msgPath),
-      where('ownerId', '==', uid),
-      limit(100),
-    );
+    const q = query(collection(db, msgPath), where('ownerId', '==', uid), limit(100));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -175,6 +196,11 @@ function TolisoApp() {
     );
     return unsubscribe;
   }, [authReady, user, profileReady]);
+
+  const monthExpenses = useMemo(
+    () => expenses.filter((row) => row.monthKey === selectedMonthKey),
+    [expenses, selectedMonthKey],
+  );
 
   const handleGoogleSignIn = useCallback(async () => {
     setSigningIn(true);
@@ -273,6 +299,36 @@ function TolisoApp() {
     [user, profileReady],
   );
 
+  const handleUpdateExpense = useCallback(
+    async (
+      id: string,
+      input: {
+        description: string;
+        category: ExpenseCategory;
+        amount: number;
+        date: string;
+      },
+    ) => {
+      if (!user || !profileReady) return;
+      const uid = user.uid;
+      const path = `users/${uid}/expenses/${id}`;
+      try {
+        await updateDoc(doc(db, `users/${uid}/expenses`, id), {
+          date: input.date,
+          monthKey: getMonthKeyFromBrDate(input.date),
+          description: input.description.trim().slice(0, LIMITS.DESCRIPTION_MAX),
+          category: input.category,
+          amount: Math.round(input.amount * 100) / 100,
+          weekOfMonth: getWeekOfMonthFromBrDate(input.date),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [user, profileReady],
+  );
+
   const handleDeleteExpense = useCallback(
     async (id: string) => {
       if (!user || !profileReady) return;
@@ -305,45 +361,43 @@ function TolisoApp() {
     [user, profileReady],
   );
 
-  const handleLogAssistantTurn = useCallback(
+  const writeAssistantTurnBatch = useCallback(
     async (
-      userText: string,
+      userText: string | null,
       assistantReply: string,
-      items: Array<{
-        description: string;
-        category: ExpenseCategory;
-        amount: number;
-        date?: string;
-      }>,
+      itemsToSave: ParsedAssistantItem[],
+      fallbackMonthKey: string,
     ) => {
       if (!user || !profileReady) return;
       const uid = user.uid;
       const timeLabel = getCurrentTimeLabel().slice(0, LIMITS.TIME_LABEL_MAX);
-      const safeItems = items.slice(0, LIMITS.MAX_EXTRACTED_ITEMS);
+      const safeItems = itemsToSave.slice(0, LIMITS.MAX_EXTRACTED_ITEMS);
+      const defaultDate = getDefaultDateForMonth(fallbackMonthKey);
       const extractedTotal =
         Math.round(safeItems.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
 
       try {
         const batch = writeBatch(db);
 
-        // Save user message
-        const userMsgId = sanitizeIdSegment('msgu');
-        batch.set(doc(db, `users/${uid}/messages`, userMsgId), {
-          ownerId: uid,
-          role: 'user',
-          content: userText.trim().slice(0, LIMITS.CONTENT_MAX),
-          timeLabel,
-          extractedItems: [],
-          extractedTotal: 0,
-          createdAt: serverTimestamp(),
-        });
+        if (userText) {
+          const userMsgId = sanitizeIdSegment('msgu');
+          batch.set(doc(db, `users/${uid}/messages`, userMsgId), {
+            ownerId: uid,
+            role: 'user',
+            content: userText.trim().slice(0, LIMITS.CONTENT_MAX),
+            timeLabel,
+            extractedItems: [],
+            extractedTotal: 0,
+            createdAt: serverTimestamp(),
+          });
+        }
 
-        // Save extracted expenses
         for (const item of safeItems) {
           const expId = sanitizeIdSegment('expa');
-          const dateBr = item.date && /^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(item.date)
-            ? item.date
-            : DEFAULT_TODAY_BR;
+          const dateBr =
+            item.date && /^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(item.date)
+              ? item.date
+              : defaultDate;
           batch.set(doc(db, `users/${uid}/expenses`, expId), {
             ownerId: uid,
             date: dateBr,
@@ -358,7 +412,6 @@ function TolisoApp() {
           });
         }
 
-        // Save assistant message
         const botMsgId = sanitizeIdSegment('msgb');
         batch.set(doc(db, `users/${uid}/messages`, botMsgId), {
           ownerId: uid,
@@ -381,6 +434,170 @@ function TolisoApp() {
     },
     [user, profileReady],
   );
+
+  // Background-safe submission handler lifted above tab unmounts
+  const handleSubmitAssistantTurn = useCallback(async () => {
+    if (submittingRef.current || !user || !profileReady) return;
+    const trimmed = assistantInputText.trim().slice(0, LIMITS.CONTENT_MAX);
+    const receipt = attachedReceipt;
+    if (!trimmed && !receipt) return;
+
+    const targetMonthKey = selectedMonthKey;
+    const targetMonthLabel = formatMonthLabel(targetMonthKey);
+    const targetDefaultDate = getDefaultDateForMonth(targetMonthKey);
+    const monthlyBudget = profile?.monthlyBudget ?? DEFAULT_BUDGET;
+    const currentMonthItems = expensesRef.current.filter((e) => e.monthKey === targetMonthKey);
+    const monthTotal = currentMonthItems.reduce((sum, e) => sum + e.amount, 0);
+
+    submittingRef.current = true;
+    setAssistantSubmitting(true);
+    setAssistantError(null);
+    setPendingDuplicate(null);
+    setJobBanner({
+      status: 'processing',
+      message: receipt
+        ? `Processando comprovante "${receipt.name}" para ${targetMonthLabel}...`
+        : `Processando gasto para ${targetMonthLabel}...`,
+      monthKey: targetMonthKey,
+    });
+
+    try {
+      const existingSummary = `Total gasto em ${targetMonthLabel}: ${formatBRL(monthTotal)} de um orçamento de ${formatBRL(monthlyBudget)} (${currentMonthItems.length} lançamentos).`;
+
+      const response = await fetch('/api/assistant/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: trimmed,
+          imageBase64: receipt?.base64,
+          imageMimeType: receipt?.mimeType,
+          monthLabel: targetMonthLabel,
+          defaultDate: targetDefaultDate,
+          existingSummary,
+        }),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        reply?: string;
+        items?: ParsedAssistantItem[];
+      };
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Erro ao conversar com o assistente.');
+      }
+
+      const userLabel =
+        trimmed || (receipt ? `Comprovante anexado: ${receipt.name}` : 'Novo comprovante');
+      const rawItems = Array.isArray(data.items) ? data.items : [];
+      const reply = data.reply || 'Pronto, analisei sua mensagem.';
+
+      // Layer 3 duplicate guard: check against existing expenses in the latest snapshot
+      const latestExpenses = expensesRef.current;
+      const newItems: ParsedAssistantItem[] = [];
+      const duplicateItems: ParsedAssistantItem[] = [];
+
+      for (const item of rawItems) {
+        const candidateDate =
+          item.date && /^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/.test(item.date)
+            ? item.date
+            : targetDefaultDate;
+        const candidate = {
+          description: item.description,
+          category: item.category,
+          amount: item.amount,
+          date: candidateDate,
+        };
+        if (isDuplicateExpense(candidate, latestExpenses)) {
+          duplicateItems.push(candidate);
+        } else {
+          newItems.push(candidate);
+        }
+      }
+
+      if (duplicateItems.length > 0) {
+        if (newItems.length > 0) {
+          await writeAssistantTurnBatch(userLabel, reply, newItems, targetMonthKey);
+        } else {
+          await writeAssistantTurnBatch(
+            userLabel,
+            'Identifiquei um lançamento muito parecido já cadastrado nesta data e valor. Confirme abaixo se deseja duplicar.',
+            [],
+            targetMonthKey,
+          );
+        }
+        setPendingDuplicate({
+          userText: userLabel,
+          assistantReply: reply,
+          monthKey: targetMonthKey,
+          duplicateItems,
+          savedCount: newItems.length,
+        });
+        setJobBanner({
+          status: 'duplicate',
+          message: `Possível duplicidade detectada em ${targetMonthLabel}. Revise no Assistente antes de salvar.`,
+          monthKey: targetMonthKey,
+        });
+      } else {
+        await writeAssistantTurnBatch(userLabel, reply, newItems, targetMonthKey);
+        setJobBanner({
+          status: 'success',
+          message:
+            newItems.length > 0
+              ? `${newItems.length} ${newItems.length === 1 ? 'lançamento adicionado' : 'lançamentos adicionados'} em ${targetMonthLabel}.`
+              : `Resposta do assistente pronta para ${targetMonthLabel}.`,
+          monthKey: targetMonthKey,
+        });
+      }
+
+      setAssistantInputText('');
+      setAttachedReceipt(null);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível enviar sua mensagem. Tente novamente.';
+      setAssistantError(message);
+      setJobBanner({
+        status: 'error',
+        message,
+        monthKey: targetMonthKey,
+      });
+    } finally {
+      submittingRef.current = false;
+      setAssistantSubmitting(false);
+    }
+  }, [
+    user,
+    profileReady,
+    assistantInputText,
+    attachedReceipt,
+    selectedMonthKey,
+    profile?.monthlyBudget,
+    writeAssistantTurnBatch,
+  ]);
+
+  const handleConfirmDuplicates = useCallback(async () => {
+    if (!pendingDuplicate) return;
+    const { duplicateItems, monthKey } = pendingDuplicate;
+    await writeAssistantTurnBatch(
+      null,
+      `Adicionado conforme sua confirmação (${duplicateItems.length} ${duplicateItems.length === 1 ? 'item' : 'itens'}).`,
+      duplicateItems,
+      monthKey,
+    );
+    setPendingDuplicate(null);
+    setJobBanner({
+      status: 'success',
+      message: `${duplicateItems.length} ${duplicateItems.length === 1 ? 'lançamento confirmado' : 'lançamentos confirmados'} em ${formatMonthLabel(monthKey)}.`,
+      monthKey,
+    });
+  }, [pendingDuplicate, writeAssistantTurnBatch]);
+
+  const handleDismissDuplicates = useCallback(() => {
+    setPendingDuplicate(null);
+    setJobBanner({ status: 'idle', message: '' });
+  }, []);
 
   if (!authReady) {
     return (
@@ -421,17 +638,37 @@ function TolisoApp() {
         onLogout={() => void handleLogout()}
         mobileOpen={mobileOpen}
         onSetMobileOpen={setMobileOpen}
+        assistantProcessing={assistantSubmitting}
       />
 
       <main className="flex-1 p-gutter-md lg:p-gutter-xl min-w-0">
+        <BackgroundJobBanner
+          banner={jobBanner}
+          currentRoute={route}
+          onNavigate={setRoute}
+          onDismiss={() => setJobBanner({ status: 'idle', message: '' })}
+        />
+
         {route === 'assistente' && (
           <AssistantView
             messages={messages}
-            expenses={expenses}
+            expenses={monthExpenses}
+            monthKey={selectedMonthKey}
+            onChangeMonth={setSelectedMonthKey}
             monthlyBudget={monthlyBudget}
             userName={displayName}
+            inputText={assistantInputText}
+            onInputTextChange={setAssistantInputText}
+            attachedReceipt={attachedReceipt}
+            onAttachReceipt={setAttachedReceipt}
+            submitting={assistantSubmitting}
+            errorMsg={assistantError}
+            onSetErrorMsg={setAssistantError}
+            pendingDuplicate={pendingDuplicate}
+            onConfirmDuplicates={handleConfirmDuplicates}
+            onDismissDuplicates={handleDismissDuplicates}
+            onSubmitTurn={handleSubmitAssistantTurn}
             onNavigate={setRoute}
-            onLogAssistantTurn={handleLogAssistantTurn}
             onSeedSampleData={handleSeedSampleData}
             seeding={seeding}
           />
@@ -439,8 +676,12 @@ function TolisoApp() {
 
         {route === 'planilha' && (
           <SpreadsheetView
-            expenses={expenses}
+            expenses={monthExpenses}
+            monthKey={selectedMonthKey}
+            onChangeMonth={setSelectedMonthKey}
+            monthlyBudget={monthlyBudget}
             onAddManualExpense={handleAddManualExpense}
+            onUpdateExpense={handleUpdateExpense}
             onDeleteExpense={handleDeleteExpense}
             onSeedSampleData={handleSeedSampleData}
             onNavigate={setRoute}
@@ -450,7 +691,9 @@ function TolisoApp() {
 
         {route === 'dashboard' && (
           <DashboardView
-            expenses={expenses}
+            expenses={monthExpenses}
+            monthKey={selectedMonthKey}
+            onChangeMonth={setSelectedMonthKey}
             monthlyBudget={monthlyBudget}
             onUpdateBudget={handleUpdateBudget}
             onNavigate={setRoute}

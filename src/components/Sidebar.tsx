@@ -10,6 +10,7 @@ interface SidebarProps {
   onLogout: () => void;
   mobileOpen: boolean;
   onSetMobileOpen: (open: boolean) => void;
+  assistantProcessing?: boolean;
 }
 
 const NAV_ITEMS: { id: AppRoute; label: string; icon: string }[] = [
@@ -26,6 +27,7 @@ export function Sidebar({
   onLogout,
   mobileOpen,
   onSetMobileOpen,
+  assistantProcessing = false,
 }: SidebarProps) {
   const displayName = profile?.displayName || fallbackName || 'Mariana Costa';
   const planLabel = profile?.planLabel || 'Plano Familiar';
@@ -96,26 +98,37 @@ export function Sidebar({
           <nav aria-label="Navegação principal" className="flex flex-col gap-gutter-xs">
             {NAV_ITEMS.map((item) => {
               const active = route === item.id;
+              const showSpinner = item.id === 'assistente' && assistantProcessing;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-left transition-colors duration-state-change whitespace-nowrap shrink-0 ${
+                  className={`flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded text-left transition-colors duration-state-change whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-baby-blue-tint text-light-on-primary-container border border-baby-blue-soft'
                       : 'text-light-on-surface-variant border border-transparent hover:bg-light-surface-container-low hover:text-light-on-surface'
                   }`}
                 >
-                  <span
-                    className="material-symbols-outlined text-[20px]"
-                    style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                    aria-hidden="true"
-                  >
-                    {item.icon}
+                  <span className="flex items-center gap-gutter-sm min-w-0">
+                    <span
+                      className="material-symbols-outlined text-[20px]"
+                      style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                      aria-hidden="true"
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="font-label text-label-lg">{item.label}</span>
                   </span>
-                  <span className="font-label text-label-lg">{item.label}</span>
+                  {showSpinner && (
+                    <span
+                      className="material-symbols-outlined text-[16px] text-light-primary animate-spin shrink-0"
+                      aria-label="Processando em segundo plano"
+                    >
+                      progress_activity
+                    </span>
+                  )}
                 </button>
               );
             })}
